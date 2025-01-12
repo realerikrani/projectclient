@@ -1,0 +1,49 @@
+lint.select = ["ALL"]
+lint.ignore = [
+    "ANN401",
+    "ISC001",
+    "COM812",  # [*] Trailing comma missing
+    "D100",    # Missing docstring in public module
+    "D101",    # Missing docstring in public class
+    "D102",
+    "D103",    # Missing docstring in public function
+    "D105",
+    "D107",
+    "EM101",   # Exception must not use a string literal, assign to variable first
+    "EM102",
+    "TRY003",  # Avoid specifying long messages outside the exception class,
+    "ARG002",
+    "T201"
+]
+lint.per-file-ignores = {"__init__*" = [
+    "D104", # Missing docstring in public package
+], "test*" = [
+    "ANN201", # Missing return type annotation for public function
+    "F403", # star-import -- unable to detect undefined names
+    "F405", # star-import
+    "S101",  # Use of `assert` detected
+    "PT017",
+    "BLE001"
+]}
+
+
+lint.pydocstyle.convention = "google"
+
+line-length = 88
+
+target-version = "py311"
+
+lint.mccabe = { "max-complexity" = 10 }
+exclude = [
+    ".eggs",
+    ".git",
+    ".mypy_cache",
+    ".pytype",
+    ".ruff_cache",
+    ".venv",
+    "__pypackages__",
+    "_build",
+    "build",
+    "dist",
+    "venv",
+]

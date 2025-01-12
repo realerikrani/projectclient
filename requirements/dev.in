@@ -1,0 +1,7 @@
+ruff
+mypy
+pytest
+pytest-cov
+pytest-mock
+types-requests==2.*
+-c prod.txt
