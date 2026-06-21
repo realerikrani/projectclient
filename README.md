@@ -36,6 +36,20 @@ options:
   -h, --help            show this help message and exit
 ```
 
+After creating a project, the ini-file shall be updated by the code.
+For example, it could be similar to
+
+```
+[DEFAULT]
+url = http://localhost:5000
+current_key_id = 01744bc7-45e5-4a49-837b-3677e6cc65f7
+current_project_id = 3c6955c4-2ag9-4f31-ba75-9e96afca5ee4
+
+[01744bc7-45e5-4a49-837b-3677e6cc65f7@3c6955c4-2ag9-4f31-ba75-9e96afca5ee4]
+public = /Users/john/Documents/demo/pubkey.pem
+private = /Users/john/Documents/demo/key.pem.enc
+```
+
 ## API Client
 
 ```py
@@ -48,9 +62,16 @@ def create_project_client() -> ProjectClient:
     with requests.Session() as session:
         jwt_auth = None
         with suppress(KeyError):
-            jwt_auth = JWTAuth(YOUR_CONF[YOUR_PROJECT_ID], YOUR_CONF[YOUR_KEY_ID], YOUR_CONF[YOUR_PRIVATE_KEY_PEM_STR])
+            jwt_auth = JWTAuth(
+                YOUR_CONF[YOUR_PROJECT_ID], 
+                YOUR_CONF[YOUR_KEY_ID], 
+                YOUR_CONF[YOUR_PRIVATE_KEY_ENCRYPTED_PEM_STRING], 
+                YOUR_CONF[YOUR_PRIVATE_KEY_ENCRYPTED_PEM_PASSPHRASE]
+            )
+            # If you don't have encrypted key, then don't provide the passphrase
+            # jwt_auth = JWTAuth(YOUR_CONF[YOUR_PROJECT_ID], YOUR_CONF[YOUR_KEY_ID], YOUR_CONF[YOUR_PRIVATE_KEY_PEM_STR])
         baseclient = BaseClient(
-            session=session, adapter=adapter, url=YOUR_URL, auth=jwt_auth
+            session=session, adapter=adapter, url=read_url(config), auth=jwt_auth
         )
         return ProjectClient(baseclient)
 ```

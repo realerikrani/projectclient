@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import jwt
+from cryptography.hazmat.primitives import serialization
 from requests import PreparedRequest
 from requests.auth import AuthBase
 
@@ -12,6 +13,7 @@ class JWTAuth(AuthBase):
     project_id: UUID
     kid: UUID
     private_key: str
+    private_key_password: str | None = None
     token: str = field(init=False)
     expiration_time: datetime = field(init=False)
 
@@ -21,13 +23,21 @@ class JWTAuth(AuthBase):
 
     def create_jwt(self) -> str:
         """Create a new JWT token."""
+        key = self.private_key
+        if self.private_key_password:
+            pem_bytes = key.encode("utf-8")
+            pass_bytes = self.private_key_password.encode("utf-8")
+            key = serialization.load_pem_private_key(
+                pem_bytes,
+                password=pass_bytes,
+            )
         return jwt.encode(
             payload={
                 "iat": datetime.now(tz=UTC),
                 "exp": self.expiration_time,
                 "iss": str(self.project_id),
             },
-            key=self.private_key,
+            key=key,
             algorithm="RS256",
             headers={"kid": str(self.kid)},
         )

@@ -1,4 +1,5 @@
 import configparser
+import getpass
 import os
 import sys
 from contextlib import suppress
@@ -67,6 +68,10 @@ def read_project_and_key_id() -> tuple[UUID, UUID]:
     return UUID(default[_CURRENT_PID]), UUID(default[_CURRENT_KID])
 
 
+def _is_encrypted_pem(pem_text: str) -> bool:
+    return "BEGIN ENCRYPTED PRIVATE KEY" in pem_text
+
+
 def create_key(
     public_path: str, private_path: str, *, project_id: UUID, kid: UUID
 ) -> None:
@@ -80,6 +85,8 @@ def create_key(
     config.set("DEFAULT", _CURRENT_PID, str(project_id))
 
     _write_config(config, config_path)
+
+    read_project_and_key_id()
 
 
 def read_private_key() -> str:
@@ -133,7 +140,16 @@ def create_project_client() -> ProjectClient:
     with requests.Session() as session:
         jwt_auth = None
         with suppress(KeyError):
-            jwt_auth = JWTAuth(*read_project_and_key_id(), read_private_key())
+            private_key = read_private_key()
+            if _is_encrypted_pem(private_key):
+                passphrase = getpass.getpass(
+                    "Enter encrypted private key PEM passphrase: "
+                )
+                jwt_auth = JWTAuth(
+                    *read_project_and_key_id(), read_private_key(), passphrase
+                )
+            else:
+                jwt_auth = JWTAuth(*read_project_and_key_id(), read_private_key())
         baseclient = BaseClient(
             session=session, adapter=adapter, url=read_url(config), auth=jwt_auth
         )
