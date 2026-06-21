@@ -9,7 +9,6 @@ from uuid import UUID
 
 import jwt
 import requests
-
 from realerikrani.baseclient import BaseAdapter, BaseClient
 
 from .auth_jwt import JWTAuth
