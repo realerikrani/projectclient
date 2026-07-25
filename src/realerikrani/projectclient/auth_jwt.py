@@ -27,7 +27,7 @@ class JWTAuth(AuthBase):
         if self.private_key_password:
             pem_bytes = key.encode("utf-8")
             pass_bytes = self.private_key_password.encode("utf-8")
-            key = serialization.load_pem_private_key(
+            key = serialization.load_pem_private_key(  # type: ignore[assignment]
                 pem_bytes,
                 password=pass_bytes,
             )

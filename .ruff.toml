@@ -13,7 +13,8 @@ lint.ignore = [
     "EM102",
     "TRY003",  # Avoid specifying long messages outside the exception class,
     "ARG002",
-    "T201"
+    "T201",
+    "CPY001",  # Missing copyright notice at top of file
 ]
 lint.per-file-ignores = {"__init__*" = [
     "D104", # Missing docstring in public package
@@ -47,3 +48,4 @@ exclude = [
     "dist",
     "venv",
 ]
+extend-exclude = ["*.md"]
