@@ -19,7 +19,7 @@ Then can call the
 
 ```bash
 cli_project -h
-usage: cli_project [-h] {create,read,delete,key-create,keys-read,key-delete} ...
+usage: cli_project [-h] {create,read,delete,key-create,keys-read,key-delete,system-projects-read,system-project-group-add,system-project-group-delete} ...
 
 CLI for managing projects and keys.
 
@@ -31,6 +31,12 @@ positional arguments:
     key-create          Create a new key for a project.
     keys-read           Read public keys of a project.
     key-delete          Delete a key.
+    system-projects-read
+                        Read projects belonging to a group.
+    system-project-group-add
+                        Add a project to a group.
+    system-project-group-delete
+                        Remove a project from a group.
 
 options:
   -h, --help            show this help message and exit
@@ -49,6 +55,36 @@ current_project_id = 3c6955c4-2ag9-4f31-ba75-9e96afca5ee4
 public = /Users/john/Documents/demo/pubkey.pem
 private = /Users/john/Documents/demo/key.pem.enc
 ```
+
+### Trusted-system endpoints
+
+The trusted-system commands require a separate RSA private key whose matching
+public key is configured by the API server as its `system-key`. The server must
+be registered with `register_project_with_trusted_system_endpoints`. Do not use
+a project's management key for these operations.
+
+Add the private key file path to the CLI config:
+
+```
+[TRUSTED_SYSTEM]
+private = /path/to/trusted-system-private-key.pem
+```
+
+Keep this private key protected and outside source control. If it is encrypted,
+the CLI prompts for its passphrase when a trusted-system command runs.
+
+The CLI commands are:
+
+```bash
+cli_project system-projects-read GROUP_ID page_size 50
+cli_project system-projects-read GROUP_ID page_token NEXT_PAGE_TOKEN
+cli_project system-project-group-add PROJECT_ID GROUP_ID
+cli_project system-project-group-delete PROJECT_ID GROUP_ID
+```
+
+The first projects-read request takes a `page_size`; subsequent requests use
+the returned next-page token. The system JWT is signed with the configured
+private key and carries issuer `system`.
 
 ## API Client
 
@@ -75,6 +111,34 @@ def create_project_client() -> ProjectClient:
         )
         return ProjectClient(baseclient)
 ```
+
+For trusted-system API calls, pass a `TrustedSystemAuth` created from the
+matching private key. It signs short-lived JWTs with issuer `system`:
+
+```py
+import requests
+from realerikrani.baseclient import BaseAdapter, BaseClient
+from realerikrani.projectclient import ProjectClient, TrustedSystemAuth
+
+session = requests.Session()
+baseclient = BaseClient(
+    session=session,
+    adapter=BaseAdapter(),
+    url=API_URL,
+)
+project_client = ProjectClient(
+    baseclient, trusted_system_auth=TrustedSystemAuth(TRUSTED_SYSTEM_PRIVATE_KEY_PEM)
+)
+
+projects, next_page_token = project_client.read_projects_in_group(
+    GROUP_ID, page_size=50
+)
+project_client.add_project_to_group(PROJECT_ID, GROUP_ID)
+project_client.delete_project_from_group(PROJECT_ID, GROUP_ID)
+```
+
+For an encrypted PEM, provide its passphrase as the second argument:
+`TrustedSystemAuth(TRUSTED_SYSTEM_PRIVATE_KEY_PEM, PRIVATE_KEY_PASSPHRASE)`.
 
 ## Direct Dependencies:
 

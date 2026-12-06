@@ -1,10 +1,13 @@
 import argparse
 
 from . import (
+    add_project_to_group,
     create_new_key,
     create_project_with_key,
     delete_key,
     delete_project,
+    delete_project_from_group,
+    read_group_projects,
     read_keys,
     read_project,
 )
@@ -20,6 +23,9 @@ def main() -> None:
     create_new_key.add_parser(subparsers)
     read_keys.add_parser(subparsers)
     delete_key.add_parser(subparsers)
+    read_group_projects.add_parser(subparsers)
+    add_project_to_group.add_parser(subparsers)
+    delete_project_from_group.add_parser(subparsers)
 
     args = parser.parse_args()
     # Call the appropriate function based on the command
