@@ -12,7 +12,7 @@ import jwt
 import requests
 from realerikrani.baseclient import BaseAdapter, BaseClient
 
-from .auth_jwt import JWTAuth
+from .auth_jwt import JWTAuth, TrustedSystemAuth
 from .client import ProjectClient
 
 _PUBLIC_KEY_PATH = "public"
@@ -154,3 +154,39 @@ def create_project_client() -> ProjectClient:
             session=session, adapter=adapter, url=read_url(config), auth=jwt_auth
         )
         return ProjectClient(baseclient)
+
+
+def read_trusted_system_private_key() -> str:
+    config, _ = read_config()
+    return _read_trusted_system_private_key(config)
+
+
+def _read_trusted_system_private_key(
+    config: configparser.ConfigParser,
+) -> str:
+    try:
+        private_key_path = Path(config["TRUSTED_SYSTEM"]["private"])
+    except KeyError as exc:
+        raise ValueError(
+            "PROJECT_CLI_CONFIG_PATH must have a [TRUSTED_SYSTEM] section "
+            "with a private key path"
+        ) from exc
+    return private_key_path.read_text(encoding="utf-8")
+
+
+def create_trusted_system_project_client() -> ProjectClient:
+    config, _ = read_config()
+    adapter = BaseAdapter()
+    private_key = _read_trusted_system_private_key(config)
+    password = None
+    if _is_encrypted_pem(private_key):
+        password = getpass.getpass(
+            "Enter encrypted trusted system private key PEM passphrase: "
+        )
+
+    with requests.Session() as session:
+        baseclient = BaseClient(session=session, adapter=adapter, url=read_url(config))
+        return ProjectClient(
+            baseclient,
+            trusted_system_auth=TrustedSystemAuth(private_key, password),
+        )

@@ -8,10 +8,15 @@ from uuid import UUID
 class Project:
     id: UUID
     name: str
+    created_at_us: int
 
     @classmethod
     def make(cls: type["Project"], data: dict[str, Any]) -> "Project":
-        return cls(id=UUID(data["id"]), name=data["name"])
+        return cls(
+            id=UUID(data["id"]),
+            name=data["name"],
+            created_at_us=data["created_at_us"],
+        )
 
 
 @dataclass

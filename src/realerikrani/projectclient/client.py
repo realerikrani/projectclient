@@ -3,6 +3,7 @@ from typing import Self
 from uuid import UUID
 
 from realerikrani.baseclient import BaseClient
+from requests.auth import AuthBase
 
 from .model import Key, Project
 
@@ -10,6 +11,7 @@ from .model import Key, Project
 @dataclass
 class ProjectClient:
     http_client: BaseClient
+    trusted_system_auth: AuthBase | None = None
 
     def create(self: Self, name: str, public_key: str) -> tuple[Project, UUID]:
         """Creates a project and associated with the provided public key.
@@ -80,3 +82,55 @@ class ProjectClient:
         url = f"{self.http_client.url}/keys/{kid}"
         response = self.http_client.delete(url).json()
         return UUID(response["kid"])
+
+    def read_projects_in_group(
+        self: Self,
+        group_id: UUID,
+        page_size: int | None = None,
+        page_token: str | None = None,
+    ) -> tuple[list[Project], str | None]:
+        """Read projects belonging to a group using trusted-system credentials."""
+        auth = self._trusted_system_auth()
+        error = ValueError("provide either page_size or page_token")
+        if (page_size is None) == (page_token is None):
+            raise error
+
+        params: dict[str, str | int] = {"group_id": str(group_id)}
+        if page_size is not None:
+            params["page_size"] = page_size
+        elif page_token is not None:
+            params["page_token"] = page_token
+        else:
+            raise error
+
+        response = self.http_client.get(
+            f"{self.http_client.url}/system/projects", auth=auth, params=params
+        ).json()
+        return (
+            [Project.make(project) for project in response["projects"]],
+            response["next_page_token"],
+        )
+
+    def add_project_to_group(self: Self, project_id: UUID, group_id: UUID) -> None:
+        """Add a project to a group using trusted-system credentials."""
+        auth = self._trusted_system_auth()
+        self.http_client.post(
+            f"{self.http_client.url}/system/projects/{project_id}/groups/{group_id}",
+            data={},
+            auth=auth,
+        )
+
+    def delete_project_from_group(self: Self, project_id: UUID, group_id: UUID) -> None:
+        """Remove a project from a group using trusted-system credentials."""
+        auth = self._trusted_system_auth()
+        self.http_client.delete(
+            f"{self.http_client.url}/system/projects/{project_id}/groups/{group_id}",
+            auth=auth,
+        )
+
+    def _trusted_system_auth(self: Self) -> AuthBase:
+        if self.trusted_system_auth is None:
+            raise ValueError(
+                "trusted-system credentials are required for this operation"
+            )
+        return self.trusted_system_auth
