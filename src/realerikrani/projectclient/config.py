@@ -174,10 +174,21 @@ def _read_trusted_system_private_key(
     return private_key_path.read_text(encoding="utf-8")
 
 
+def _read_trusted_system_key_id(config: configparser.ConfigParser) -> str:
+    try:
+        return config["TRUSTED_SYSTEM"]["kid"].strip()
+    except KeyError as exc:
+        raise ValueError(
+            "PROJECT_CLI_CONFIG_PATH must have a [TRUSTED_SYSTEM] section "
+            "with a kid matching the receiver keyring"
+        ) from exc
+
+
 def create_trusted_system_project_client() -> ProjectClient:
     config, _ = read_config()
     adapter = BaseAdapter()
     private_key = _read_trusted_system_private_key(config)
+    key_id = _read_trusted_system_key_id(config)
     password = None
     if _is_encrypted_pem(private_key):
         password = getpass.getpass(
@@ -188,5 +199,5 @@ def create_trusted_system_project_client() -> ProjectClient:
         baseclient = BaseClient(session=session, adapter=adapter, url=read_url(config))
         return ProjectClient(
             baseclient,
-            trusted_system_auth=TrustedSystemAuth(private_key, password),
+            trusted_system_auth=TrustedSystemAuth(private_key, password, kid=key_id),
         )
