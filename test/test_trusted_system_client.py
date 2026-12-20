@@ -25,7 +25,7 @@ def auth() -> TrustedSystemAuth:
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.NoEncryption(),
     ).decode()
-    return TrustedSystemAuth(private_pem)
+    return TrustedSystemAuth(private_pem, kid="trusted-system-test")
 
 
 def test_trusted_system_auth_uses_system_issuer(auth: TrustedSystemAuth) -> None:
@@ -34,10 +34,15 @@ def test_trusted_system_auth_uses_system_issuer(auth: TrustedSystemAuth) -> None
     ).public_key()
     decoded = jwt.decode(auth.token, public_key, algorithms=["RS256"])
     assert decoded["iss"] == "system"
-    assert "kid" not in jwt.get_unverified_header(auth.token)
+    assert jwt.get_unverified_header(auth.token)["kid"] == "trusted-system-test"
 
     request = auth(requests.Request("GET", "https://api.example.test").prepare())
     assert request.headers["Authorization"] == f"Bearer {auth.token}"
+
+
+def test_trusted_system_auth_rejects_invalid_key_id() -> None:
+    with pytest.raises(ValueError, match="trusted-system key ID"):
+        TrustedSystemAuth("", kid="invalid/key-id")
 
 
 def test_trusted_system_cli_loads_configured_private_key(
@@ -54,6 +59,7 @@ def test_trusted_system_cli_loads_configured_private_key(
     config_path.write_text(
         "[DEFAULT]\nurl = https://api.example.test\n"
         "[TRUSTED_SYSTEM]\n"
+        "kid = trusted-system-test\n"
         f"private = {tmp_path / 'system-private.pem'}\n",
         encoding="utf-8",
     )
@@ -67,6 +73,9 @@ def test_trusted_system_cli_loads_configured_private_key(
         client.trusted_system_auth.token, public_key, algorithms=["RS256"]
     )
     assert claims["iss"] == "system"
+    assert jwt.get_unverified_header(client.trusted_system_auth.token)["kid"] == (
+        "trusted-system-test"
+    )
 
 
 def test_read_projects_in_group_uses_system_auth(auth: TrustedSystemAuth) -> None:

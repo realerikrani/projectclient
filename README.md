@@ -59,7 +59,7 @@ private = /Users/john/Documents/demo/key.pem.enc
 ### Trusted-system endpoints
 
 The trusted-system commands require a separate RSA private key whose matching
-public key is configured by the API server as its `system-key`. The server must
+public key is configured in the API server's `system-keyring`. The server must
 be registered with `register_project_with_trusted_system_endpoints`. Do not use
 a project's management key for these operations.
 
@@ -67,8 +67,13 @@ Add the private key file path to the CLI config:
 
 ```
 [TRUSTED_SYSTEM]
+kid = trusted-system-2026
 private = /path/to/trusted-system-private-key.pem
 ```
+
+The `kid` must exactly match a key ID in the receiver's keyring. It is included
+in every trusted-system JWT so the receiver selects the corresponding public
+key.
 
 Keep this private key protected and outside source control. If it is encrypted,
 the CLI prompts for its passphrase when a trusted-system command runs.
@@ -85,6 +90,7 @@ cli_project system-project-group-delete PROJECT_ID GROUP_ID
 The first projects-read request takes a `page_size`; subsequent requests use
 the returned next-page token. The system JWT is signed with the configured
 private key and carries issuer `system`.
+The JWT header also carries the configured `kid`.
 
 ## API Client
 
@@ -127,7 +133,10 @@ baseclient = BaseClient(
     url=API_URL,
 )
 project_client = ProjectClient(
-    baseclient, trusted_system_auth=TrustedSystemAuth(TRUSTED_SYSTEM_PRIVATE_KEY_PEM)
+    baseclient,
+    trusted_system_auth=TrustedSystemAuth(
+        TRUSTED_SYSTEM_PRIVATE_KEY_PEM, kid="trusted-system-2026"
+    ),
 )
 
 projects, next_page_token = project_client.read_projects_in_group(
@@ -138,7 +147,15 @@ project_client.delete_project_from_group(PROJECT_ID, GROUP_ID)
 ```
 
 For an encrypted PEM, provide its passphrase as the second argument:
-`TrustedSystemAuth(TRUSTED_SYSTEM_PRIVATE_KEY_PEM, PRIVATE_KEY_PASSPHRASE)`.
+`TrustedSystemAuth(TRUSTED_SYSTEM_PRIVATE_KEY_PEM, PRIVATE_KEY_PASSPHRASE, kid="trusted-system-2026")`.
+
+For planned key rotation, first add the replacement public key under a new ID
+to the receiver's `system-keyring` and reload the receiver. Then update the
+signer's private-key file and `kid` together, verify trusted-system requests,
+and remove the old key from the receiver ring. If a key is suspected
+compromised, an authorized deployment operator must coordinate replacing the
+signer credential and receiver trust configuration; do not authorize that
+replacement with the compromised key.
 
 ## Direct Dependencies:
 

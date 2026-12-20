@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -6,6 +7,8 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from requests import PreparedRequest
 from requests.auth import AuthBase
+
+_KEY_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 @dataclass
@@ -70,10 +73,13 @@ class JWTAuth(AuthBase):
 class TrustedSystemAuth(AuthBase):
     private_key: str
     private_key_password: str | None = None
+    kid: str = field(kw_only=True)
     token: str = field(init=False)
     expiration_time: datetime = field(init=False)
 
     def __post_init__(self) -> None:
+        if _KEY_ID_PATTERN.fullmatch(self.kid) is None:
+            raise ValueError("trusted-system key ID must be 1..64 safe characters")
         self.expiration_time = self.get_expiration_time()
         self.token = self.create_jwt()
 
@@ -93,6 +99,7 @@ class TrustedSystemAuth(AuthBase):
             },
             key=key,
             algorithm="RS256",
+            headers={"kid": self.kid},
         )
 
     def get_expiration_time(self) -> datetime:
