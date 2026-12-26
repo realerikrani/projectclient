@@ -1,14 +1,68 @@
+import hashlib
 import re
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from threading import RLock
+from time import monotonic
 from uuid import UUID
 
 import jwt
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from requests import PreparedRequest
 from requests.auth import AuthBase
 
 _KEY_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+_PRIVATE_KEY_CACHE_MAXSIZE = 128
+_PRIVATE_KEY_CACHE_TTL_SECONDS = 15 * 60
+
+
+class _PrivateKeyCache:
+    def __init__(self) -> None:
+        self._entries: OrderedDict[bytes, tuple[float, RSAPrivateKey]] = OrderedDict()
+        self._lock = RLock()
+
+    def load(self, pem: str, passphrase: str) -> RSAPrivateKey:
+        cache_key = hashlib.sha256(
+            pem.encode("utf-8") + b"\0" + passphrase.encode("utf-8")
+        ).digest()
+        with self._lock:
+            now = monotonic()
+            while self._entries:
+                oldest_key, (expires_at, _) = next(iter(self._entries.items()))
+                if expires_at > now:
+                    break
+                del self._entries[oldest_key]
+
+            cached = self._entries.get(cache_key)
+            if cached is not None:
+                return cached[1]
+
+            key = serialization.load_pem_private_key(
+                pem.encode("utf-8"),
+                passphrase.encode("utf-8"),
+            )
+            if not isinstance(key, RSAPrivateKey):
+                raise TypeError("credentials must use an RSA private key")
+
+            self._entries[cache_key] = (now + _PRIVATE_KEY_CACHE_TTL_SECONDS, key)
+            while len(self._entries) > _PRIVATE_KEY_CACHE_MAXSIZE:
+                self._entries.popitem(last=False)
+            return key
+
+
+_PRIVATE_KEY_CACHE = _PrivateKeyCache()
+
+
+def _load_private_key(pem: str, passphrase: str) -> RSAPrivateKey:
+    return _PRIVATE_KEY_CACHE.load(pem, passphrase)
+
+
+def _load_private_key_bytes(pem: bytes, password: bytes) -> RSAPrivateKey:
+    return _load_private_key(pem.decode("utf-8"), password.decode("utf-8"))
 
 
 @dataclass
@@ -26,14 +80,11 @@ class JWTAuth(AuthBase):
 
     def create_jwt(self) -> str:
         """Create a new JWT token."""
-        key = self.private_key
-        if self.private_key_password:
-            pem_bytes = key.encode("utf-8")
-            pass_bytes = self.private_key_password.encode("utf-8")
-            key = serialization.load_pem_private_key(  # type: ignore[assignment]
-                pem_bytes,
-                password=pass_bytes,
-            )
+        key = (
+            _load_private_key(self.private_key, self.private_key_password)
+            if self.private_key_password
+            else self.private_key
+        )
         return jwt.encode(
             payload={
                 "iat": datetime.now(tz=UTC),
@@ -85,10 +136,10 @@ class TrustedSystemAuth(AuthBase):
 
     def create_jwt(self, expiration_time: datetime | None = None) -> str:
         """Create a JWT for trusted-system endpoints."""
-        key = self.private_key
+        key: str | RSAPrivateKey = self.private_key
         if self.private_key_password:
-            key = serialization.load_pem_private_key(  # type: ignore[assignment]
-                key.encode("utf-8"),
+            key = _load_private_key_bytes(
+                self.private_key.encode("utf-8"),
                 password=self.private_key_password.encode("utf-8"),
             )
         return jwt.encode(
