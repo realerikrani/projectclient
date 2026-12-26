@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from threading import RLock
 from time import monotonic
-from typing import NamedTuple
 from uuid import UUID
 
 import jwt
@@ -21,19 +20,10 @@ _PRIVATE_KEY_CACHE_MAXSIZE = 128
 _PRIVATE_KEY_CACHE_TTL_SECONDS = 15 * 60
 
 
-class _PrivateKeyCacheInfo(NamedTuple):
-    hits: int
-    misses: int
-    maxsize: int
-    currsize: int
-
-
 class _PrivateKeyCache:
     def __init__(self) -> None:
         self._entries: OrderedDict[bytes, tuple[float, RSAPrivateKey]] = OrderedDict()
         self._lock = RLock()
-        self._hits = 0
-        self._misses = 0
 
     def load(self, pem: str, passphrase: str) -> RSAPrivateKey:
         cache_key = hashlib.sha256(
@@ -49,10 +39,8 @@ class _PrivateKeyCache:
 
             cached = self._entries.get(cache_key)
             if cached is not None:
-                self._hits += 1
                 return cached[1]
 
-            self._misses += 1
             key = serialization.load_pem_private_key(
                 pem.encode("utf-8"),
                 passphrase.encode("utf-8"),
@@ -64,21 +52,6 @@ class _PrivateKeyCache:
             while len(self._entries) > _PRIVATE_KEY_CACHE_MAXSIZE:
                 self._entries.popitem(last=False)
             return key
-
-    def cache_clear(self) -> None:
-        with self._lock:
-            self._entries.clear()
-            self._hits = 0
-            self._misses = 0
-
-    def cache_info(self) -> tuple[int, int, int, int]:
-        with self._lock:
-            return _PrivateKeyCacheInfo(
-                self._hits,
-                self._misses,
-                _PRIVATE_KEY_CACHE_MAXSIZE,
-                len(self._entries),
-            )
 
 
 _PRIVATE_KEY_CACHE = _PrivateKeyCache()
