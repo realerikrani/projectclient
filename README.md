@@ -94,6 +94,12 @@ The JWT header also carries the configured `kid`.
 
 ## API Client
 
+Encrypted RSA private keys used by `JWTAuth` and `TrustedSystemAuth` are parsed
+through a bounded, process-local cache. See the
+[architecture note](architecture.md#encrypted-private-key-cache) for why it is
+needed, how its expiry and size limits work, and why it uses a custom cache
+rather than `functools.lru_cache`.
+
 ```py
 from realerikrani.projectclient import JWTAuth, ProjectClient
 from realerikrani.baseclient import BaseAdapter, BaseClient
